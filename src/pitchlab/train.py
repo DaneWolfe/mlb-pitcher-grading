@@ -1,3 +1,5 @@
+"""Train the pitch model on the earlier seasons, then score it and the baseline on the test seasons."""
+
 import logging
 import pickle
 import pandas as pd
@@ -9,6 +11,7 @@ from pitchlab.model import PITCH, baseline_type_average, fit, predict, split_by_
 TEST_SEASONS = [2025, 2026]
 
 def load_pitches() -> pd.DataFrame:
+    """Read every stored pitch from every season and add the arm-side break, location, and count columns."""
 
     frames = [read_pitches(DB_PATH, season) for season in SEASONS]
     pitches = pd.concat(frames, ignore_index = True)
@@ -16,6 +19,8 @@ def load_pitches() -> pd.DataFrame:
     return add_location(add_arm_side_break(pitches))
 
 def main() -> None:
+    """Train on every season except TEST_SEASONS, save the model, and print the seed and the RMSE of the model and the baseline on the test seasons."""
+
     logging.basicConfig(level = logging.INFO)
 
     pitches = load_pitches()
