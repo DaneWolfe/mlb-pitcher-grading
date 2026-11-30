@@ -22,17 +22,20 @@ value. A single pitch is noisy, but over millions of pitches the model learns wh
 in a given spot and count, is worth on average.
 
 **The model.** A small PyTorch neural network. It has to beat a simple baseline (each pitch type's
-average run value).
+average run value in each count).
 
 **Pitchers are ranked by their pitches.** The main score is cumulative: the predicted run value of
 every pitch he threw, summed over the season. It rewards both quality and workload. Shown next to
 it: the rate per 100 pitches, and the gap between actual and predicted run value ("results beat or
 lagged his pitches").
 
-**Checks.** Each season is scored by a model trained without that season. Scores are compared with
-actual results, tested for stability from one season to the next (against the stability of results
-themselves), and tested for whether they predict the following season better than that season's
-results do.
+**Checks.** For 2017-2026, each season is scored by a model trained without that season. Scores
+are compared with actual results, tested for stability from one season to the next (against the
+stability of results themselves), and tested for whether they predict the following season better
+than that season's results do.
+
+**The 2027 season.** The final model is trained on every season from 2017 to 2026 and then frozen.
+It scores 2027 pitches as games are played, without retraining, so every 2027 pitch is new to it.
 
 The system around the model (download, SQLite storage, a read-only FastAPI service, and a
 frontend) is described in [docs/architecture.md](docs/architecture.md).
@@ -93,9 +96,9 @@ python -m pitchlab.pipeline build --year 2025  # one season
 python -m pitchlab.train                       # train on 2017-2024, test on 2025-2026
 ```
 
-`train` fits the model on every season except 2025 and 2026, prints its error and the pitch-type
-baseline's error on those two seasons, and saves the model to `data/model.pkl`. The file is a
-Python pickle, so only load one you made yourself.
+`train` fits the model on every season except 2025 and 2026, prints its error and the error of two
+baselines (pitch type, and pitch type and count) on those two seasons, and saves the model to
+`data/model.pkl`. The file is a Python pickle, so only load one you made yourself.
 
 For each season, `build` downloads every day from March 15 to October 10 from Baseball Savant
 into `data/raw/` (one file per day), cleans the pitches (see [docs/data.md](docs/data.md)) and

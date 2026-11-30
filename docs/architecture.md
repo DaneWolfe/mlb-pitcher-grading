@@ -22,8 +22,9 @@ pipeline fails.
 Python script (`pitchlab.pipeline`) that downloads, cleans, stores, builds features, trains and
 scores. It runs and exits; each step is safe to re-run. Built so far: download, clean and store
 (`python -m pitchlab.pipeline build`), the location and count features (`features.py`), and the
-model with its training (`model.py`, run by `python -m pitchlab.train`). Scoring pitchers and
-storing the results come next.
+model with its training (`model.py`, run by `python -m pitchlab.train`). Not built yet: scoring
+pitchers, storing the results, and the final model with its 2027 scoring. During the 2027 season
+the pipeline is re-run to add new games and score them with the saved final model.
 
 ### Storage
 - **Raw downloads:** Parquet, one file per day under `data/raw/`. Compact, typed, and lets an
@@ -72,10 +73,10 @@ page (one line per pitch), all reading from the API.
    - Training: mean squared error, Adam optimizer, mini-batches, and early stopping on a
      validation split taken from the training seasons. The random seed is drawn fresh each run,
      then logged and saved with the results, so any run can be reproduced exactly.
-   - Comparison: a baseline that predicts each pitch type's average run value, which the model
-     must beat.
+   - Comparison: two baselines, one that predicts each pitch type's average run value and one that
+     predicts it for each pitch type in each count. The model must beat the second.
    - Run: `pitchlab.train` trains on every season except 2025 and 2026, prints the network's and
-     the baseline's error (root mean squared error per pitch) on those two seasons, and saves the
+     the baselines' error (root mean squared error per pitch) on those two seasons, and saves the
      model to `data/model.pkl`. The file is a Python pickle, so only load one you made yourself.
 5. **Outputs:**
    - **Pitch-type score:** the average predicted run value per 100 pitches of each pitch type a
@@ -88,10 +89,16 @@ page (one line per pitch), all reading from the API.
    Per-pitch predictions are summed during scoring and not stored; only the per-pitch-type and
    per-pitcher results go into the database.
 
+### Final model
+
+The model that scores 2027 is trained on every season from 2017 to 2026, with the same inputs and
+training method, and saved with its seed. It is frozen: no retraining during 2027, so no 2027
+pitch is ever part of its training.
+
 ### Evaluation
 
-- **Held-out seasons:** every season's scores come from a model trained on the other seasons only,
-  so no pitch is scored by a model that saw its label.
+- **Held-out seasons:** every score for 2017-2026 comes from a model trained on the other seasons
+  only, so none of those pitches is scored by a model that saw its label.
 - **Pitch level:** on held-out pitches, the error and correlation of predicted against actual run
   value, for the network and the pitch-type-and-count baseline.
   Single pitches are noisy, so the same comparison is also made per pitcher, season and pitch type
@@ -102,6 +109,8 @@ page (one line per pitch), all reading from the API.
   against the same correlation for his actual results.
 - **Next season:** whether this season's score predicts next season's results better than this
   season's results do.
+- **2027:** the final model's pitch-level error on 2027 pitches, against the pitch-type-and-count
+  baseline built from 2017-2026.
 
 ### Limitations
 
