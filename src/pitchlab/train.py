@@ -6,7 +6,7 @@ import pandas as pd
 from pitchlab.config import DB_PATH, SEASONS, DATA_DIR
 from pitchlab.db import read_pitches
 from pitchlab.features import add_arm_side_break, add_location
-from pitchlab.model import PITCH, baseline_type_average, fit, predict, split_by_season, weighted_rmse
+from pitchlab.model import PITCH, baseline_average, fit, predict, split_by_season, weighted_rmse
 
 TEST_SEASONS = [2025, 2026]
 
@@ -32,12 +32,17 @@ def main() -> None:
         pickle.dump(model, f)
 
     model_rmse = weighted_rmse(predict(model, test), test, PITCH)
-    baseline_rmse = weighted_rmse(baseline_type_average(train, test, PITCH), test, PITCH)
+    type_rmse = weighted_rmse(baseline_average(train, test, ["pitch_type"]), test, PITCH)
+
+    type_pred = baseline_average(train, test, ["pitch_type"])
+    count_pred = baseline_average(train, test, ["pitch_type", "count"]).fillna(type_pred)
+    count_rmse = weighted_rmse(count_pred, test, PITCH)
 
     print(f"Seed: {model.seed}")
     print(f"Test seasons: {TEST_SEASONS}")
     print(f"Model RMSE: {model_rmse:.4f}")
-    print(f"Baseline RMSE: {baseline_rmse:.4f}")
+    print(f"Baseline (type) RMSE: {type_rmse:.4f}")
+    print(f"Baseline (type and count) RMSE: {count_rmse:.4f}")
 
 if __name__ == "__main__":
     main()

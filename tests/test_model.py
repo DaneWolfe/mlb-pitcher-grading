@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 import torch
 from pitchlab.features import add_arm_side_break, add_location
-from pitchlab.model import PITCH, SEASON_AVG, Columns, Model, PitchNet, _weights, baseline_type_average, encode, fit, new_seed, predict, split_by_season, split_validation, weighted_rmse
+from pitchlab.model import PITCH, SEASON_AVG, Columns, Model, PitchNet, _weights, baseline_average, encode, fit, new_seed, predict, split_by_season, split_validation, weighted_rmse
 
 # A plain mean of the two FF rows would be 2.5; weighting by pitches pulls it toward the 300-pitch row
 def test_baseline_is_the_pitch_weighted_average_per_type():
@@ -13,18 +13,36 @@ def test_baseline_is_the_pitch_weighted_average_per_type():
         "pitches": [300, 100, 50],
     })
     rows = pd.DataFrame({"pitch_type": pd.Categorical(["SL", "FF"])})
-    assert baseline_type_average(train, rows).tolist() == pytest.approx([2.0, 1.75])
+    assert baseline_average(train, rows, ["pitch_type"], SEASON_AVG).tolist() == pytest.approx([2.0, 1.75])
 
 def test_baseline_uses_the_label_and_weight_of_the_columns_it_is_given():
     train = pd.DataFrame({"pitch_type": ["FF", "FF", "SL"], "y": [1.0, 3.0, 5.0]})
     rows = pd.DataFrame({"pitch_type": ["FF", "SL"]})
-    assert baseline_type_average(train, rows, TINY).tolist() == pytest.approx([2.0, 5.0])
+    assert baseline_average(train, rows, ["pitch_type"], TINY).tolist() == pytest.approx([2.0, 5.0])
+
+# The same pitch type gets a different average in each count
+def test_baseline_averages_each_combination_of_the_by_columns_separately():
+    train = pd.DataFrame({
+        "pitch_type": ["FF", "FF", "FF", "SL"],
+        "count": ["0-0", "0-0", "3-2", "0-0"],
+        "y": [1.0, 3.0, -5.0, 2.0],
+    })
+    rows = pd.DataFrame({"pitch_type": ["FF", "FF", "SL"], "count": ["3-2", "0-0", "0-0"]})
+    assert baseline_average(train, rows, ["pitch_type", "count"], TINY).tolist() == pytest.approx([-5.0, 2.0, 2.0])
 
 # A type missing from train gives NaN instead of an error, which weighted_rmse then passes on as NaN
-def test_baseline_gives_nan_for_a_pitch_type_not_in_train():
-    train = pd.DataFrame({"pitch_type": ["FF"], "y": [1.0]})
-    rows = pd.DataFrame({"pitch_type": ["FF", "SV"]})
-    assert baseline_type_average(train, rows, TINY).isna().tolist() == [False, True]
+def test_baseline_gives_nan_for_a_group_not_in_train():
+    train = pd.DataFrame({"pitch_type": ["FF"], "count": ["0-0"], "y": [1.0]})
+    rows = pd.DataFrame({"pitch_type": ["FF", "FF", "SV"], "count": ["0-0", "3-2", "0-0"]})
+    assert baseline_average(train, rows, ["pitch_type", "count"], TINY).isna().tolist() == [False, True, True]
+
+# predict() keeps the index of the rows it is given, and the baseline has to line up with it
+def test_baseline_keeps_the_index_of_rows():
+    train = pd.DataFrame({"pitch_type": ["FF", "SL"], "y": [1.0, 5.0]})
+    rows = pd.DataFrame({"pitch_type": ["SL", "FF"]}, index = [40, 7])
+    result = baseline_average(train, rows, ["pitch_type"], TINY)
+    assert result.index.tolist() == [40, 7]
+    assert result.tolist() == pytest.approx([5.0, 1.0])
 
 
 TINY = Columns(categories = ["pitch_type", "stand"], numbers = ["a", "b"], label = "y", weight = None)

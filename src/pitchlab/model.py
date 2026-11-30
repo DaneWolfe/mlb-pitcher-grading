@@ -1,4 +1,4 @@
-"""A small PyTorch pitch model and the type-average baseline it must beat."""
+"""A small PyTorch pitch model and the type-and-count baseline it must beat."""
 
 import pandas as pd
 import numpy as np
@@ -99,16 +99,19 @@ def encode(rows: pd.DataFrame, columns: Columns, category_maps: dict[str, dict[s
 
     return category_idx, numbers
 
-def baseline_type_average(train: pd.DataFrame, rows: pd.DataFrame, columns: Columns = SEASON_AVG) -> pd.Series:
-    """Predict each row's label as the weighted average label of its pitch type in train."""
+def baseline_average(train: pd.DataFrame, rows: pd.DataFrame, by: list[str], columns: Columns = PITCH) -> pd.Series:
+    """Predict each row's label as the weighted average label of its group in train, where a group is one combination of the by columns."""
 
-    types = train["pitch_type"].astype(str)
+    weight = _weights(train, columns).numpy()
 
-    weight = pd.Series(_weights(train, columns).numpy(), index = train.index)
+    groups = train[by].astype(str).assign(total = train[columns.label].to_numpy() * weight, weight = weight)
+    sums = groups.groupby(by, as_index = False)[["total", "weight"]].sum()
+    sums["average"] = sums["total"] / sums["weight"]
 
-    averages = (train[columns.label] * weight).groupby(types).sum() / weight.groupby(types).sum()
+    # A left merge keeps rows in their order; a combination missing from train gets NaN
+    looked_up = rows[by].astype(str).merge(sums[by + ["average"]], on = by, how = "left")
 
-    return rows["pitch_type"].astype(str).map(averages)
+    return pd.Series(looked_up["average"].to_numpy(), index = rows.index)
 
 def predict(model: Model, rows: pd.DataFrame) -> pd.Series:
     """Return the model's predicted value for each of rows, in the units of its label, as a Series with the same index."""
