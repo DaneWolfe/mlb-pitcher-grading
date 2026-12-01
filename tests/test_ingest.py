@@ -18,7 +18,7 @@ class FakeResponse:
         pass
 
 # Tests fetch_day: given a CSV with an extra column, it returns every row and only the KEEP_COLUMNS
-def test_fetch_day_keeps_only_wanted_columns(monkeypatch):
+def test_fetch_keeps_columns(monkeypatch):
     def fake_get(url, timeout):
         return FakeResponse()
 
@@ -29,7 +29,7 @@ def test_fetch_day_keeps_only_wanted_columns(monkeypatch):
     assert list(df.columns) == KEEP_COLUMNS
 
 # Tests download_range: a 5-day range saves 5 files and returns their 5 paths
-def test_download_range_writes_one_file_per_day(tmp_path, monkeypatch):
+def test_one_file_per_day(tmp_path, monkeypatch):
     def fake_fetch_day(day):
         return pd.DataFrame({
             "game_date": [day.isoformat()]
@@ -43,7 +43,7 @@ def test_download_range_writes_one_file_per_day(tmp_path, monkeypatch):
     assert all(p.exists() for p in paths)
 
 # Tests download_range: a day already saved on disk is not requested again (a re-run makes zero requests)
-def test_download_range_skips_existing_files(tmp_path, monkeypatch):
+def test_skips_saved_days(tmp_path, monkeypatch):
     # Each call records its day, so the length of calls is the number of requests made
     calls = []
     def fake_fetch_day(day):
@@ -62,7 +62,7 @@ def test_download_range_skips_existing_files(tmp_path, monkeypatch):
     assert len(paths) == 3
 
 # Tests download_range: a day with no games still gets a (0-row) file, so it isn't requested again either
-def test_download_range_saves_empty_day(tmp_path, monkeypatch):
+def test_saves_empty_day(tmp_path, monkeypatch):
     # An off-day comes back with the right columns and 0 rows; the file must still be written
     def fake_fetch_day(day):
         return pd.DataFrame(columns = KEEP_COLUMNS)
@@ -76,7 +76,7 @@ def test_download_range_saves_empty_day(tmp_path, monkeypatch):
     assert len(pd.read_parquet(paths[0])) == 0
 
 # Tests download_range: today and future days are never fetched, since today's games may be unfinished
-def test_download_range_never_fetches_today(tmp_path, monkeypatch):
+def test_never_fetches_today(tmp_path, monkeypatch):
     calls = []
     def fake_fetch_day(day):
         calls.append(day)
@@ -93,7 +93,7 @@ def test_download_range_never_fetches_today(tmp_path, monkeypatch):
 
 
 # Tests download_range: it pauses once after each day it requests, and not at all for days already on disk
-def test_download_range_sleeps_only_after_requests(tmp_path, monkeypatch):
+def test_sleeps_after_requests(tmp_path, monkeypatch):
     def fake_fetch_day(day):
         return pd.DataFrame({"game_date": [day.isoformat()]})
 
@@ -109,7 +109,7 @@ def test_download_range_sleeps_only_after_requests(tmp_path, monkeypatch):
 
 
 # Tests fetch_day_with_retry: a network failure on the first try is retried, and the second try's data is returned
-def test_fetch_day_with_retry_recovers_after_failure(monkeypatch):
+def test_retry_recovers(monkeypatch):
     # Each call records its day, so the length of calls is the number of tries
     calls = []
     def fake_fetch_day(day):
@@ -129,7 +129,7 @@ def test_fetch_day_with_retry_recovers_after_failure(monkeypatch):
     assert sleeps == [RETRY_WAIT_SECONDS]
 
 # Tests fetch_day_with_retry: when every try fails it gives up after MAX_ATTEMPTS and raises the error
-def test_fetch_day_with_retry_gives_up_after_max_attempts(monkeypatch):
+def test_retry_gives_up(monkeypatch):
     calls = []
     def fake_fetch_day(day):
         calls.append(day)
@@ -146,7 +146,7 @@ def test_fetch_day_with_retry_gives_up_after_max_attempts(monkeypatch):
     assert sleeps == [RETRY_WAIT_SECONDS * i for i in range(1, MAX_ATTEMPTS)]
 
 # Tests fetch_day_with_retry: an error that is not a network problem is a bug, so it is raised at once, not retried
-def test_fetch_day_with_retry_does_not_retry_other_errors(monkeypatch):
+def test_no_retry_on_bugs(monkeypatch):
     calls = []
     def fake_fetch_day(day):
         calls.append(day)

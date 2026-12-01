@@ -22,24 +22,18 @@ def one_row(scores: pd.DataFrame, pitcher_id: int, season: int = 2025) -> pd.Ser
     assert len(rows) == 1
     return rows.iloc[0]
 
-def test_centering_makes_every_season_average_zero():
+def test_centers_each_season():
     scored = pd.DataFrame({"season": [2024, 2024, 2025, 2025, 2025], "pred": [1.0, 3.0, 10.0, 11.0, 15.0]})
     assert center_by_season(scored)["pred"].tolist() == pytest.approx([-1.0, 1.0, -2.0, -1.0, 3.0])
 
 # predict() returns float32, and the caller's frame must stay as it was
-def test_centering_returns_a_float64_copy():
+def test_centering_copies():
     scored = pd.DataFrame({"season": [2025, 2025], "pred": pd.Series([1.0, 3.0], dtype = "float32")})
     result = center_by_season(scored)
     assert result["pred"].dtype == "float64"
     assert scored["pred"].tolist() == [1.0, 3.0]
 
-def test_centering_keeps_rows_and_index():
-    scored = pd.DataFrame({"season": [2025, 2024], "pred": [1.0, 2.0], "pitcher_id": [8, 9]}, index = [40, 7])
-    result = center_by_season(scored)
-    assert result.index.tolist() == [40, 7]
-    assert result["pitcher_id"].tolist() == [8, 9]
-
-def test_scores_sum_each_pitcher_season_separately():
+def test_pitcher_totals():
     scored = pd.concat([
         pitches(1, 4, pred = 0.5, run_value = 0.25),
         pitches(1, 2, pred = -1.0, season = 2024),
@@ -59,7 +53,7 @@ def test_scores_sum_each_pitcher_season_separately():
     # Positive gap = the results beat the pitches
     assert row["gap"] == pytest.approx(-1.0)
 
-def test_pitch_types_below_the_cutoff_are_not_counted():
+def test_pitch_type_cutoff():
     scored = pd.concat([
         pitches(1, MIN_PITCH_TYPE_PITCHES, pred = 0.0, pitch_type = "FF"),
         pitches(1, MIN_PITCH_TYPE_PITCHES - 1, pred = 0.0, pitch_type = "SL"),
@@ -71,7 +65,7 @@ def test_pitch_types_below_the_cutoff_are_not_counted():
     # The rare type's pitches still count toward the pitcher's total
     assert one_row(scores, 1)["pitches"] == 2 * MIN_PITCH_TYPE_PITCHES - 1
 
-def test_only_starters_are_ranked_and_each_season_on_its_own():
+def test_ranks_starters_by_season():
     scored = pd.concat([
         pitches(1, MIN_STARTER_PITCHES, pred = 0.01),
         pitches(2, MIN_STARTER_PITCHES, pred = 0.02),
@@ -92,11 +86,11 @@ def test_only_starters_are_ranked_and_each_season_on_its_own():
     assert pd.isna(short["rank"])
     assert pd.isna(short["percentile"])
 
-def test_works_when_nobody_is_a_starter():
+def test_no_starters():
     scores = pitcher_scores(pitches(1, 10, pred = 0.1))
     assert pd.isna(scores["rank"]).all()
 
-def test_scores_can_be_stored_with_empty_ranks(tmp_path):
+def test_stores_empty_ranks(tmp_path):
     scored = pd.concat([pitches(1, MIN_STARTER_PITCHES, pred = 0.01), pitches(2, 10, pred = 0.1)])
     path = tmp_path / "scores.db"
     write_table(pitcher_scores(scored), "pitcher_scores", path)

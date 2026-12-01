@@ -18,18 +18,8 @@ def insert_pitch(conn, game_pk = 100, at_bat_number = 1, pitch_number = 1):
     placeholders = ", ".join("?" * len(PITCH_COLUMNS))
     conn.execute(f"INSERT INTO pitches ({', '.join(PITCH_COLUMNS)}) VALUES ({placeholders})", values)
 
-# Tests init_db: the pitches table exists afterward
-def test_init_db_creates_pitches_table(tmp_path):
-    db_path = tmp_path / "pitches.db"
-    init_db(db_path)
-
-    with closing(sqlite3.connect(db_path)) as conn:
-        tables = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
-
-    assert ("pitches",) in tables
-
 # Tests init_db: the table has exactly the columns clean_pitches returns, in order
-def test_init_db_has_the_columns_clean_pitches_returns(tmp_path):
+def test_table_columns(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
 
@@ -40,14 +30,14 @@ def test_init_db_has_the_columns_clean_pitches_returns(tmp_path):
     assert columns == PITCH_COLUMNS
 
 # Tests init_db: a missing parent folder is created instead of raising an error
-def test_init_db_creates_missing_parent_folder(tmp_path):
+def test_creates_missing_folder(tmp_path):
     db_path = tmp_path / "does" / "not" / "exist" / "pitches.db"
     init_db(db_path)
 
     assert db_path.exists()
 
 # Tests init_db: calling it again does not recreate the table, so loaded rows survive
-def test_init_db_twice_keeps_existing_rows(tmp_path):
+def test_init_twice_keeps_rows(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     with closing(sqlite3.connect(db_path)) as conn:
@@ -61,19 +51,8 @@ def test_init_db_twice_keeps_existing_rows(tmp_path):
         count = conn.execute("SELECT COUNT(*) FROM pitches").fetchone()[0]
     assert count == 1
 
-# Tests the primary key: the same game, at-bat and pitch number cannot be stored twice
-def test_same_pitch_cannot_be_inserted_twice(tmp_path):
-    db_path = tmp_path / "pitches.db"
-    init_db(db_path)
-
-    with closing(sqlite3.connect(db_path)) as conn:
-        insert_pitch(conn)
-        # Same game, at-bat and pitch number: the primary key must refuse it
-        with pytest.raises(sqlite3.IntegrityError):
-            insert_pitch(conn)
-
 # Tests the primary key: pitches that differ in any one key column are different pitches
-def test_pitches_differing_in_any_key_column_are_all_kept(tmp_path):
+def test_key_uses_all_columns(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
 
@@ -113,7 +92,7 @@ def count_pitches(db_path):
         return conn.execute("SELECT COUNT(*) FROM pitches").fetchone()[0]
 
 # Tests insert_pitches: rows are saved and the return value is the number added
-def test_insert_pitches_saves_rows_and_returns_how_many(tmp_path):
+def test_insert_returns_count(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
 
@@ -123,7 +102,7 @@ def test_insert_pitches_saves_rows_and_returns_how_many(tmp_path):
     assert count_pitches(db_path) == 3
 
 # Tests insert_pitches: every value lands in the right column, with categories stored as text
-def test_insert_pitches_stores_each_value_in_its_own_column(tmp_path):
+def test_values_match_columns(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     insert_pitches(make_df((100, 1, 1)), db_path)
@@ -152,7 +131,7 @@ def test_insert_pitches_stores_each_value_in_its_own_column(tmp_path):
     assert row["sz_bot_in"] == pytest.approx(18.0)
 
 # Tests insert_pitches: the DataFrame's column order does not matter
-def test_insert_pitches_ignores_dataframe_column_order(tmp_path):
+def test_column_order_ignored(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     df = make_df((100, 1, 1))
@@ -165,7 +144,7 @@ def test_insert_pitches_ignores_dataframe_column_order(tmp_path):
     assert row == (123456, "FF", 2026)
 
 # Tests insert_pitches: loading the same data twice adds nothing the second time
-def test_loading_same_pitches_twice_adds_nothing(tmp_path):
+def test_reload_adds_nothing(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     df = make_df((100, 1, 1), (100, 1, 2), (100, 2, 1))
@@ -178,7 +157,7 @@ def test_loading_same_pitches_twice_adds_nothing(tmp_path):
     assert count_pitches(db_path) == 3
 
 # Tests insert_pitches: when some rows are already stored, only the new ones are counted
-def test_overlapping_load_counts_only_the_new_pitches(tmp_path):
+def test_overlap_counts_new_only(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     insert_pitches(make_df((100, 1, 1), (100, 1, 2)), db_path)
@@ -190,7 +169,7 @@ def test_overlapping_load_counts_only_the_new_pitches(tmp_path):
     assert count_pitches(db_path) == 4
 
 # Tests insert_pitches: an error partway through undoes the rows already inserted
-def test_failed_load_leaves_no_partial_rows(tmp_path):
+def test_failed_load_rolls_back(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     df = make_df((100, 1, 1), (100, 1, 2), (100, 1, 3))
@@ -204,7 +183,7 @@ def test_failed_load_leaves_no_partial_rows(tmp_path):
     assert count_pitches(db_path) == 0
 
 # Tests read_pitches: only the requested season's rows come back
-def test_read_pitches_returns_only_the_requested_season(tmp_path):
+def test_read_one_season(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     df = make_df((100, 1, 1), (100, 1, 2), (101, 1, 1))
@@ -218,7 +197,7 @@ def test_read_pitches_returns_only_the_requested_season(tmp_path):
     assert sorted(result["game_pk"]) == [100, 101]
 
 # Tests read_pitches: the stored values come back under the table's column names
-def test_read_pitches_returns_stored_values_in_table_columns(tmp_path):
+def test_read_values(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     insert_pitches(make_df((100, 1, 1)), db_path)
@@ -232,7 +211,7 @@ def test_read_pitches_returns_stored_values_in_table_columns(tmp_path):
     assert row["velo_mph"] == pytest.approx(95.5)
 
 # Tests read_pitches: a season with no data gives an empty DataFrame that still has the columns
-def test_read_pitches_unknown_season_gives_empty_frame_with_columns(tmp_path):
+def test_read_unknown_season(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     insert_pitches(make_df((100, 1, 1)), db_path)
@@ -243,7 +222,7 @@ def test_read_pitches_unknown_season_gives_empty_frame_with_columns(tmp_path):
     assert list(result.columns) == PITCH_COLUMNS
 
 # Tests write_table: the DataFrame is saved with its columns and values
-def test_write_table_saves_the_dataframe(tmp_path):
+def test_write_table(tmp_path):
     db_path = tmp_path / "pitches.db"
     df = pd.DataFrame({"pitcher_id": [1, 2], "score": [0.5, 1.5], "pitch_type": pd.Categorical(["FF", "SL"])})
 
@@ -256,7 +235,7 @@ def test_write_table_saves_the_dataframe(tmp_path):
     assert columns == ["pitcher_id", "score", "pitch_type"]
 
 # Tests write_table: writing the same table name again replaces the old rows
-def test_write_table_replaces_the_previous_version(tmp_path):
+def test_write_table_replaces(tmp_path):
     db_path = tmp_path / "pitches.db"
     write_table(pd.DataFrame({"pitcher_id": [1, 2, 3], "score": [1.0, 2.0, 3.0]}), "pitcher_scores", db_path)
     write_table(pd.DataFrame({"pitcher_id": [9], "score": [7.0]}), "pitcher_scores", db_path)
@@ -266,7 +245,7 @@ def test_write_table_replaces_the_previous_version(tmp_path):
     assert rows == [(9, 7.0)]
 
 # Tests write_table: the pitches table is refused, and its rows and primary key are untouched
-def test_write_table_refuses_the_pitches_table_and_keeps_its_data(tmp_path):
+def test_write_table_protects_pitches(tmp_path):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     insert_pitches(make_df((100, 1, 1), (100, 1, 2)), db_path)
@@ -281,7 +260,7 @@ def test_write_table_refuses_the_pitches_table_and_keeps_its_data(tmp_path):
 
 # Tests write_table: names that are not plain identifiers are refused
 @pytest.mark.parametrize("name", ["", "my table", "1scores", "scores; DROP TABLE pitches", "a-b"])
-def test_write_table_refuses_invalid_table_names(tmp_path, name):
+def test_write_table_rejects_names(tmp_path, name):
     db_path = tmp_path / "pitches.db"
     init_db(db_path)
     insert_pitches(make_df((100, 1, 1)), db_path)

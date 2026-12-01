@@ -36,26 +36,26 @@ def make_raw(*pitches):
     return pd.DataFrame(list(pitches))
 
 # Tests clean_pitches: a row from any game type other than the regular season is dropped
-def test_clean_pitches_keeps_only_regular_season():
+def test_drops_non_regular_season():
     raw = make_raw(make_pitch(), make_pitch(pitch_number = 2, game_type = "S"))
     out = clean_pitches(raw)
     assert list(out["pitch_number"]) == [1]
 
 # Tests clean_pitches: a slow curve (CS) is kept and relabeled CU, which only works if the rename happens before the filter
-def test_clean_pitches_relabels_slow_curve_before_filtering():
+def test_slow_curve_becomes_curveball():
     raw = make_raw(make_pitch(pitch_type = "CS"))
     out = clean_pitches(raw)
     assert len(out) == 1
     assert list(out["pitch_type"]) == ["CU"]
 
 # Tests clean_pitches: a pitch type outside PITCH_TYPES (knuckleball, eephus) is dropped
-def test_clean_pitches_drops_unwanted_pitch_types():
+def test_drops_unwanted_types():
     raw = make_raw(make_pitch(), make_pitch(pitch_number = 2, pitch_type = "KN"), make_pitch(pitch_number = 3, pitch_type = "EP"))
     out = clean_pitches(raw)
     assert list(out["pitch_type"]) == ["FF"]
 
 # Tests clean_pitches: every pitch type in PITCH_TYPES survives, so none is lost by a typo in the filter
-def test_clean_pitches_keeps_every_wanted_pitch_type():
+def test_keeps_wanted_types():
     raw = make_raw(*[make_pitch(pitch_number = i, pitch_type = t) for i, t in enumerate(sorted(PITCH_TYPES))])
     out = clean_pitches(raw)
     assert set(out["pitch_type"]) == PITCH_TYPES
@@ -65,13 +65,13 @@ def test_clean_pitches_keeps_every_wanted_pitch_type():
     "release_speed", "release_spin_rate", "pfx_x", "pfx_z", "delta_pitcher_run_exp",
     "stand", "balls", "strikes", "plate_x", "plate_z", "sz_top", "sz_bot",
 ])
-def test_clean_pitches_drops_rows_missing_a_value(column):
+def test_drops_missing_values(column):
     raw = make_raw(make_pitch(), make_pitch(pitch_number = 2, **{column: None}))
     out = clean_pitches(raw)
     assert list(out["pitch_number"]) == [1]
 
 # Tests clean_pitches: a count outside 0-3 balls and 0-2 strikes is dropped, and every valid count is kept
-def test_clean_pitches_drops_invalid_counts():
+def test_drops_invalid_counts():
     valid = [(b, s) for b in range(4) for s in range(3)]
     raw = make_raw(
         *[make_pitch(pitch_number = i, balls = b, strikes = s) for i, (b, s) in enumerate(valid, start = 1)],
@@ -83,13 +83,13 @@ def test_clean_pitches_drops_invalid_counts():
     assert sorted(zip(out["balls"], out["strikes"])) == valid
 
 # Tests clean_pitches: an exact repeat of a pitch is collapsed to one row, but a different pitch in the same at-bat is kept
-def test_clean_pitches_drops_duplicates():
+def test_drops_duplicates():
     raw = make_raw(make_pitch(), make_pitch(), make_pitch(pitch_number = 2))
     out = clean_pitches(raw)
     assert list(out["pitch_number"]) == [1, 2]
 
 # Tests clean_pitches: columns get their project names, and movement and location are converted from feet to inches
-def test_clean_pitches_renames_columns_and_converts_feet_to_inches():
+def test_renames_and_converts_units():
     raw = make_raw(make_pitch(pitcher = 777, release_speed = 92.5, release_spin_rate = 2100.0, pfx_x = -0.5, pfx_z = 1.25, delta_pitcher_run_exp = -0.3))
     out = clean_pitches(raw)
     row = out.iloc[0]
@@ -110,7 +110,7 @@ def test_clean_pitches_renames_columns_and_converts_feet_to_inches():
     assert not old_names & set(out.columns)
 
 # Tests clean_pitches: season comes from the game date, and game_date and game_type are not kept
-def test_clean_pitches_adds_season_and_drops_date_and_game_type():
+def test_adds_season():
     raw = make_raw(make_pitch(game_date = "2024-06-15"), make_pitch(pitch_number = 2, game_date = "2025-06-15"))
     out = clean_pitches(raw)
     assert list(out["season"]) == [2024, 2025]
@@ -118,7 +118,7 @@ def test_clean_pitches_adds_season_and_drops_date_and_game_type():
     assert "game_type" not in out.columns
 
 # Tests clean_pitches: columns come out with the memory-saving dtypes from the spec
-def test_clean_pitches_sets_dtypes():
+def test_sets_dtypes():
     out = clean_pitches(make_raw(make_pitch()))
     assert out["season"].dtype == "int16"
     assert out["pitcher_id"].dtype == "int64"
@@ -130,13 +130,13 @@ def test_clean_pitches_sets_dtypes():
         assert out[column].dtype == "category"
 
 # Tests clean_pitches: the DataFrame passed in is not changed
-def test_clean_pitches_does_not_modify_input():
+def test_input_unchanged():
     raw = make_raw(make_pitch(pitch_type = "CS"), make_pitch(pitch_number = 2, game_type = "S"))
     before = raw.copy()
     clean_pitches(raw)
     pd.testing.assert_frame_equal(raw, before)
 
 # Tests clean_pitches: a day with no games (right columns, 0 rows) comes out empty without an error
-def test_clean_pitches_handles_empty_input():
+def test_empty_input():
     out = clean_pitches(pd.DataFrame(columns = KEEP_COLUMNS))
     assert len(out) == 0

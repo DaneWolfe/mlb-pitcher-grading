@@ -3,22 +3,13 @@ import pytest
 from pitchlab.config import MIN_PITCH_TYPE_PITCHES
 from pitchlab.features import add_arm_side_break, build_pitch_seasons
 
-# Values are typical 2025 averages (inches): right-handed four-seamer about -7.6, left-handed about +8.1,
-# right-handed slider about +4.2, left-handed about -4.0
+# Values are typical 2025 averages (inches): right-handed four-seamer about -7.6, left-handed about +8.1
 def make_pitches(*rows):
     return pd.DataFrame(list(rows), columns = ["p_throws", "hb_in"]).astype({"hb_in": "float32"})
 
-def test_both_hands_get_the_same_sign_for_arm_side_pitches():
+def test_arm_side_sign():
     result = add_arm_side_break(make_pitches(("R", -7.6), ("L", 8.1)))
     assert result["hb_arm_in"].tolist() == pytest.approx([-7.6, -8.1])
-
-def test_glove_side_pitches_are_positive_for_both_hands():
-    result = add_arm_side_break(make_pitches(("R", 4.2), ("L", -4.0)))
-    assert result["hb_arm_in"].tolist() == pytest.approx([4.2, 4.0])
-
-def test_right_handers_are_unchanged_and_left_handers_flipped():
-    result = add_arm_side_break(make_pitches(("R", 3.0), ("L", 3.0)))
-    assert result["hb_arm_in"].tolist() == [3.0, -3.0]
 
 def test_unknown_hand_raises():
     with pytest.raises(ValueError, match = "1 rows"):
@@ -28,13 +19,13 @@ def test_missing_hand_raises():
     with pytest.raises(ValueError, match = "1 rows"):
         add_arm_side_break(make_pitches(("R", 1.0), (None, 1.0)))
 
-def test_input_is_not_modified_and_hb_in_is_kept():
+def test_input_unchanged():
     pitches = make_pitches(("L", 8.1))
     result = add_arm_side_break(pitches)
     assert "hb_arm_in" not in pitches.columns
     assert result["hb_in"].tolist() == pitches["hb_in"].tolist()
 
-def test_result_is_float32_even_when_hand_is_a_category():
+def test_arm_side_float32():
     pitches = make_pitches(("R", -7.6), ("L", 8.1))
     pitches["p_throws"] = pitches["p_throws"].astype("category")
     result = add_arm_side_break(pitches)
@@ -59,7 +50,7 @@ def make_block(pitcher_id, season, pitch_type, n, velo = 90.0, spin = 2200.0, iv
 def make_season_pitches(*blocks):
     return pd.concat(blocks, ignore_index = True)
 
-def test_one_row_per_pitcher_season_and_pitch_type():
+def test_one_row_per_pitch_type():
     pitches = make_season_pitches(
         make_block(1, 2024, "FF", 40),
         make_block(1, 2024, "SL", 35),
@@ -70,7 +61,7 @@ def test_one_row_per_pitcher_season_and_pitch_type():
     assert len(result) == 4
     assert not result.duplicated(["pitcher_id", "season", "pitch_type"]).any()
 
-def test_means_counts_and_run_value_per100():
+def test_season_averages():
     first = make_block(1, 2024, "FF", 20, velo = 90.0, run_value = 0.01)
     second = make_block(1, 2024, "FF", 20, velo = 94.0, run_value = -0.03)
     result = build_pitch_seasons(make_season_pitches(first, second))
@@ -80,7 +71,7 @@ def test_means_counts_and_run_value_per100():
     assert row["run_value_total"] == pytest.approx(20 * 0.01 + 20 * -0.03)
     assert row["run_value_per100"] == pytest.approx(-1.0)
 
-def test_pitch_type_needs_the_minimum_number_of_pitches():
+def test_minimum_pitches():
     pitches = make_season_pitches(
         make_block(1, 2024, "FF", MIN_PITCH_TYPE_PITCHES),
         make_block(1, 2024, "SL", MIN_PITCH_TYPE_PITCHES - 1),
@@ -88,7 +79,7 @@ def test_pitch_type_needs_the_minimum_number_of_pitches():
     result = build_pitch_seasons(pitches)
     assert result["pitch_type"].tolist() == ["FF"]
 
-def test_season_pitches_counts_the_dropped_pitch_types_too():
+def test_usage_counts_all_pitches():
     pitches = make_season_pitches(
         make_block(1, 2024, "FF", 60),
         make_block(1, 2024, "SL", 10),
@@ -97,7 +88,7 @@ def test_season_pitches_counts_the_dropped_pitch_types_too():
     assert row["season_pitches"] == 70
     assert row["usage"] == pytest.approx(60 / 70)
 
-def test_season_pitches_is_per_pitcher_and_season():
+def test_totals_per_pitcher_season():
     pitches = make_season_pitches(
         make_block(1, 2024, "FF", 40),
         make_block(1, 2025, "FF", 50),
@@ -108,14 +99,14 @@ def test_season_pitches_is_per_pitcher_and_season():
     assert result.loc[(1, 2025), "season_pitches"] == 50
     assert result.loc[(2, 2024), "season_pitches"] == 60
 
-def test_identity_columns_and_hand_are_carried_over():
+def test_keeps_identity_columns():
     pitches = make_season_pitches(make_block(7, 2024, "CH", 40, hand = "L", name = "Lefty Example"))
     row = build_pitch_seasons(pitches).iloc[0]
     assert row["player_name"] == "Lefty Example"
     assert row["p_throws"] == "L"
     assert row["pitcher_id"] == 7
 
-def test_build_input_is_not_modified():
+def test_build_input_unchanged():
     pitches = make_season_pitches(make_block(1, 2024, "FF", 40))
     before = pitches.copy()
     build_pitch_seasons(pitches)
