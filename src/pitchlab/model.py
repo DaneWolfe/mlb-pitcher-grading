@@ -6,8 +6,10 @@ import torch
 import copy
 import logging
 import time
+import pickle
 from torch import nn
 from dataclasses import dataclass
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +20,8 @@ PATIENCE = 10
 # tiny gains keep resetting the patience counter and training crawls on long after it has flattened out
 MIN_DELTA = 1e-5
 LEARNING_RATE = 1e-3
+# Models that differ only in seed rank pitchers noticeably differently; averaging several steadies the ranking
+ENSEMBLE_SIZE = 5
 
 @dataclass(frozen = True)
 class Columns:
@@ -241,3 +245,52 @@ def fit(train: pd.DataFrame, columns: Columns = PITCH, kind: str = "mlp", seed: 
     logger.info("Stopped after %d epochs, best validation loss: %.4f", epoch + 1, best_loss)
 
     return Model(net, columns, category_maps, means, stds, seed)
+
+def fit_ensemble(train: pd.DataFrame, folder: Path, columns: Columns = PITCH, size: int = ENSEMBLE_SIZE) -> list[Model]:
+    """Return size models, loading the ones saved in folder and training the rest. Saved models are not checked against train, so delete the folder after changing the data or the training."""
+
+    folder.mkdir(parents = True, exist_ok = True)
+    models = []
+
+    for i in range(1, size + 1):
+        path = folder / f"model_{i}.pkl"
+
+        if path.exists():
+            with open(path, "rb") as f:
+                model = pickle.load(f)
+            if model.columns != columns:
+                raise ValueError(f"{path} was trained with other columns. Delete it to retrain")
+        else:
+            model = fit(train, columns)
+            # Written under another name first, so a stopped run can't leave a half-written file that counts as done
+            partial = path.with_suffix(".tmp")
+            with open(partial, "wb") as f:
+                pickle.dump(model, f)
+
+            partial.replace(path)
+            logger.info("Saved %s", path)
+
+        models.append(model)
+    
+    return models
+
+def predict_ensemble(models: list[Model], rows: pd.DataFrame) -> pd.Series:
+    """Return the average of the models' predictions for each of rows."""
+
+    return sum(predict(model, rows) for model in models) / len(models)
+
+def score_held_out(rows: pd.DataFrame, models_dir: Path) -> pd.DataFrame:
+    """Return rows, grouped by season, with pred and baseline added, both built only from the other seasons."""
+
+    scored = []
+
+    for season in sorted(rows["season"].unique()):
+        train, test = split_by_season(rows, [season])
+        models = fit_ensemble(train, models_dir / f"held_out_{season}")
+
+        by_type = baseline_average(train, test, ["pitch_type"])
+        by_count = baseline_average(train, test, ["pitch_type", "count"]).fillna(by_type)
+
+        scored.append(test.assign(pred = predict_ensemble(models, test), baseline = by_count))
+
+    return pd.concat(scored)

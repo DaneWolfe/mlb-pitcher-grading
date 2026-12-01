@@ -21,7 +21,9 @@ into families, so a splitter and a changeup are different inputs. The label is t
 value. A single pitch is noisy, but over millions of pitches the model learns what a given pitch,
 in a given spot and count, is worth on average.
 
-**The model.** A small PyTorch neural network. It has to beat a simple baseline (each pitch type's
+**The model.** A small PyTorch neural network. Five of them are trained, differing only in their
+random seed, and their predictions are averaged, because single models with the same error can
+rank pitchers noticeably differently. The average has to beat a simple baseline (each pitch type's
 average run value in each count).
 
 **Pitchers are ranked by their pitches.** The main score is cumulative: the predicted run value of
@@ -35,8 +37,9 @@ are compared with actual results, tested for stability from one season to the ne
 stability of results themselves), and tested for whether they predict the following season better
 than that season's results do.
 
-**The 2027 season.** The final model is trained on every season from 2017 to 2026 and then frozen.
-It scores 2027 pitches as games are played, without retraining, so every 2027 pitch is new to it.
+**The 2027 season.** The final five models are trained on every season from 2017 to 2026 and then
+frozen. They score 2027 pitches as games are played, without retraining, so every 2027 pitch is
+new to them.
 
 The system around the model (download, SQLite storage, a read-only FastAPI service, and a
 frontend) is described in [docs/architecture.md](docs/architecture.md).
@@ -94,12 +97,15 @@ setup, if you need to match them.
 ```powershell
 python -m pitchlab.pipeline build              # every season: 2017-2019 and 2021-2026
 python -m pitchlab.pipeline build --year 2025  # one season
-python -m pitchlab.train                       # train on 2017-2024, test on 2025-2026
+python -m pitchlab.train                       # train every model and score the pitchers
 ```
 
-`train` fits the model on every season except 2025 and 2026, prints its error and the error of two
-baselines (pitch type, and pitch type and count) on those two seasons, and saves the model to
-`data/model.pkl`. The file is a Python pickle, so only load one you made yourself.
+`train` scores each season with five models trained on the other seasons, stores the pitcher scores
+in `data/pitches.db`, trains the five final models on every season, and prints each season's error
+next to the type-and-count baseline's. That is 50 training runs, which takes hours. Each model is
+saved under `data/models/` as soon as it is trained and reused on later runs, so a stopped run can
+be started again. Delete that folder to retrain after changing the data or the model. The files are
+Python pickles, so only load ones you made yourself.
 
 For each season, `build` downloads every day from March 15 to October 10 from Baseball Savant
 into `data/raw/` (one file per day), cleans the pitches (see [docs/data.md](docs/data.md)) and

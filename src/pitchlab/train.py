@@ -1,14 +1,15 @@
-"""Train the pitch model on the earlier seasons, then score it and the baseline on the test seasons."""
+"""Train the held-out and final models, store the pitcher scores, and print each season's error."""
 
 import logging
-import pickle
 import pandas as pd
+import torch
 from pitchlab.config import DB_PATH, SEASONS, DATA_DIR
-from pitchlab.db import read_pitches
+from pitchlab.db import read_pitches, write_table
 from pitchlab.features import add_arm_side_break, add_location
-from pitchlab.model import PITCH, baseline_average, fit, predict, split_by_season, weighted_rmse
+from pitchlab.model import PITCH, fit_ensemble, score_held_out, weighted_rmse
+from pitchlab.score import center_by_season, pitcher_scores
 
-TEST_SEASONS = [2025, 2026]
+MODELS_DIR = DATA_DIR / "models"
 
 def load_pitches() -> pd.DataFrame:
     """Read every stored pitch from every season and add the arm-side break, location, and count columns."""
@@ -19,30 +20,23 @@ def load_pitches() -> pd.DataFrame:
     return add_location(add_arm_side_break(pitches))
 
 def main() -> None:
-    """Train on every season except TEST_SEASONS, save the model, and print the seed and the RMSE of the model and the baseline on the test seasons."""
+    """Score every season with models that did not train on it, store the pitcher scores, and train the final models. Saved models are reused."""
 
     logging.basicConfig(level = logging.INFO)
+    # The batches are small, so a few threads train faster than all of them
+    torch.set_num_threads(4)
 
     pitches = load_pitches()
-    train, test = split_by_season(pitches, TEST_SEASONS)
 
-    model = fit(train)
+    scored = score_held_out(pitches, MODELS_DIR)
+    write_table(pitcher_scores(center_by_season(scored)), "pitcher_scores", DB_PATH)
 
-    with open(DATA_DIR / "model.pkl", "wb") as f:
-        pickle.dump(model, f)
+    fit_ensemble(pitches, MODELS_DIR / "final")
 
-    model_rmse = weighted_rmse(predict(model, test), test, PITCH)
-    type_rmse = weighted_rmse(baseline_average(train, test, ["pitch_type"]), test, PITCH)
-
-    type_pred = baseline_average(train, test, ["pitch_type"])
-    count_pred = baseline_average(train, test, ["pitch_type", "count"]).fillna(type_pred)
-    count_rmse = weighted_rmse(count_pred, test, PITCH)
-
-    print(f"Seed: {model.seed}")
-    print(f"Test seasons: {TEST_SEASONS}")
-    print(f"Model RMSE: {model_rmse:.4f}")
-    print(f"Baseline (type) RMSE: {type_rmse:.4f}")
-    print(f"Baseline (type and count) RMSE: {count_rmse:.4f}")
+    for season, rows in scored.groupby("season"):
+        model_rmse = weighted_rmse(rows["pred"], rows, PITCH)
+        baseline_rmse = weighted_rmse(rows["baseline"], rows, PITCH)
+        print(f"{season}: model RMSE {model_rmse:.4f}, baseline RMSE {baseline_rmse:.4f}")
 
 if __name__ == "__main__":
     main()

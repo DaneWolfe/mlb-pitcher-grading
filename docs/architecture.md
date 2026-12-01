@@ -21,10 +21,11 @@ pipeline fails.
 ### Pipeline
 Python script (`pitchlab.pipeline`) that downloads, cleans, stores, builds features, trains and
 scores. It runs and exits; each step is safe to re-run. Built so far: download, clean and store
-(`python -m pitchlab.pipeline build`), the location and count features (`features.py`), and the
-model with its training (`model.py`, run by `python -m pitchlab.train`). Not built yet: scoring
-pitchers, storing the results, and the final model with its 2027 scoring. During the 2027 season
-the pipeline is re-run to add new games and score them with the saved final model.
+(`python -m pitchlab.pipeline build`), the location and count features (`features.py`), the model
+(`model.py`) and the pitcher scores (`score.py`), both run by `python -m pitchlab.train`. Not built
+yet: pitch-type scores, the evaluation checks and 2027 scoring. Training is separate from scoring
+new games: during the 2027 season the pipeline is re-run to add games and score them with the saved
+final models.
 
 ### Storage
 - **Raw downloads:** Parquet, one file per day under `data/raw/`. Compact, typed, and lets an
@@ -72,13 +73,23 @@ page (one line per pitch), all reading from the API.
    - Network: two hidden layers of 32 units.
    - Training: mean squared error, Adam optimizer, mini-batches, and early stopping on a
      validation split taken from the training seasons. The random seed is drawn fresh each run,
-     then logged and saved with the results, so any run can be reproduced exactly.
-   - Comparison: two baselines, one that predicts each pitch type's average run value and one that
-     predicts it for each pitch type in each count. The model must beat the second.
-   - Run: `pitchlab.train` trains on every season except 2025 and 2026, prints the network's and
-     the baselines' error (root mean squared error per pitch) on those two seasons, and saves the
-     model to `data/model.pkl`. The file is a Python pickle, so only load one you made yourself.
+     then logged and saved with the model.
+   - Averaging: five networks are trained on the same seasons with different seeds, and a pitch's
+     prediction is their average. The seed sets the starting weights, the batch order and which
+     tenth is held aside, and single networks with the same error can rank pitchers noticeably
+     differently.
+   - Comparison: a baseline that predicts each pitch type's average run value in each count. The
+     model must beat it.
+   - Run: `pitchlab.train` scores every season with the other seasons' five networks, stores the
+     pitcher scores, trains the five final networks, and prints each season's error (root mean
+     squared error per pitch) next to the baseline's. Each network is saved under `data/models/`
+     as it finishes and reused afterwards, so training happens once. The files are Python pickles,
+     so only load ones you made yourself.
 5. **Outputs:**
+   - **Season re-centering:** before any score is computed, each season's average prediction is
+     subtracted from every prediction in that season, so the average pitch scores zero, as it
+     nearly does in actual results. Without it, predictions drift upward in later seasons. For
+     2027 the average covers the games played so far, so scores shift as games are added.
    - **Pitch-type score:** the average predicted run value per 100 pitches of each pitch type a
      pitcher threw in a season (for the pitcher page and "top pitches").
    - **Cumulative pitcher score (main ranking):** the sum of the predicted run value of every
@@ -91,9 +102,9 @@ page (one line per pitch), all reading from the API.
 
 ### Final model
 
-The model that scores 2027 is trained on every season from 2017 to 2026, with the same inputs and
-training method, and saved with its seed. It is frozen: no retraining during 2027, so no 2027
-pitch is ever part of its training.
+The five networks that score 2027 are trained on every season from 2017 to 2026, with the same
+inputs and training method, and saved with their seeds. They are frozen: no retraining during
+2027, so no 2027 pitch is ever part of their training.
 
 ### Evaluation
 
