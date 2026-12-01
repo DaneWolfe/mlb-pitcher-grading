@@ -24,7 +24,7 @@ in a given spot and count, is worth on average.
 **The model.** A small PyTorch neural network. Five of them are trained, differing only in their
 random seed, and their predictions are averaged, because single models with the same error can
 rank pitchers noticeably differently. The average has to beat a simple baseline (each pitch type's
-average run value in each count).
+average run value in each count) on the pitches they train on.
 
 **Pitchers are ranked by their pitches.** The main score is cumulative: the predicted run value of
 every pitch he threw, summed over the season. It rewards both quality and workload. Shown next to
@@ -32,14 +32,12 @@ it: the rate per 100 pitches, and the gap between actual and predicted run value
 lagged his pitches"). Before summing, predictions are re-centered so that the average pitch of each
 season scores zero.
 
-**Checks.** For 2017-2026, each season is scored by a model trained without that season. Scores
-are compared with actual results, tested for stability from one season to the next (against the
-stability of results themselves), and tested for whether they predict the following season better
-than that season's results do.
+**What the scores mean.** They describe pitches already thrown: what pitches like these were worth
+on average. They are not forecasts. The models are trained on every season from 2017 to 2026 and
+score those same seasons, so these scores have not been tested on pitches the models never saw.
 
-**The 2027 season.** The final five models are trained on every season from 2017 to 2026 and then
-frozen. They score 2027 pitches as games are played, without retraining, so every 2027 pitch is
-new to them.
+**The 2027 season.** The same five models are then frozen. They score 2027 pitches as games are
+played, without retraining, so every 2027 pitch is new to them.
 
 The system around the model (download, SQLite storage, a read-only FastAPI service, and a
 frontend) is described in [docs/architecture.md](docs/architecture.md).
@@ -66,7 +64,7 @@ Phase 2 is in progress.
 | Phase | Scope                                          | State       |
 |-------|------------------------------------------------|-------------|
 | 1     | Data: download, clean, store, CI               | Finished    |
-| 2     | Pitch model, pitcher scores, evaluation        | In progress |
+| 2     | Pitch model, pitcher scores                    | In progress |
 | 3     | Backend: FastAPI over the stored scores        | Not started |
 | 4     | Frontend, deployment                           | Not started |
 
@@ -97,15 +95,15 @@ setup, if you need to match them.
 ```powershell
 python -m pitchlab.pipeline build              # every season: 2017-2019 and 2021-2026
 python -m pitchlab.pipeline build --year 2025  # one season
-python -m pitchlab.train                       # train every model and score the pitchers
+python -m pitchlab.train                       # train the models and score the pitchers
 ```
 
-`train` scores each season with five models trained on the other seasons, stores the pitcher scores
-in `data/pitches.db`, trains the five final models on every season, and prints each season's error
-next to the type-and-count baseline's. That is 50 training runs, which takes hours. Each model is
-saved under `data/models/` as soon as it is trained and reused on later runs, so a stopped run can
-be started again. Delete that folder to retrain after changing the data or the model. The files are
-Python pickles, so only load ones you made yourself.
+`train` trains five models on every season, scores every pitch with their average, stores the
+pitcher scores in `data/pitches.db`, and prints the model's error next to the type-and-count
+baseline's, both measured on the training pitches. Each model is saved under `data/models/` as soon
+as it is trained and reused on later runs, so a stopped run can be started again. Delete that folder
+to retrain after changing the data or the model. The files are Python pickles, so only load ones you
+made yourself.
 
 For each season, `build` downloads every day from March 15 to October 10 from Baseball Savant
 into `data/raw/` (one file per day), cleans the pitches (see [docs/data.md](docs/data.md)) and

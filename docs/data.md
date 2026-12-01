@@ -294,16 +294,6 @@ Qualifiers at 1,850 pitches:
 | 2025   | 113 |
 | 2026   | 121 |
 
-Season pairs (a starter in season N, the same pitcher in N+1), used only by the stability and
-next-season checks, across the seven usable pairs (2017-18, 2018-19, 2021-22, 2022-23, 2023-24,
-2024-25, 2025-26):
-
-| Requirement in N+1      | Pairs |
-|-------------------------|-------|
-| >= 1,850 pitches        | 483   |
-| >= 1,000 pitches        | 637   |
-| >= 500 pitches          | 703   |
-
 ## Cross-check sources
 
 Not used as inputs; for verifying computed per-pitcher values.

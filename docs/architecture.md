@@ -23,9 +23,8 @@ Python script (`pitchlab.pipeline`) that downloads, cleans, stores, builds featu
 scores. It runs and exits; each step is safe to re-run. Built so far: download, clean and store
 (`python -m pitchlab.pipeline build`), the location and count features (`features.py`), the model
 (`model.py`) and the pitcher scores (`score.py`), both run by `python -m pitchlab.train`. Not built
-yet: pitch-type scores, the evaluation checks and 2027 scoring. Training is separate from scoring
-new games: during the 2027 season the pipeline is re-run to add games and score them with the saved
-final models.
+yet: pitch-type scores and 2027 scoring. Training is separate from scoring new games: during the
+2027 season the pipeline is re-run to add games and score them with the saved models.
 
 ### Storage
 - **Raw downloads:** Parquet, one file per day under `data/raw/`. Compact, typed, and lets an
@@ -35,14 +34,13 @@ final models.
   lives in `db.py`, with parameterized queries.
 
 ### API
-FastAPI served by uvicorn. Read-only `GET` endpoints over the stored scores and evaluation
-results (season rankings, per-pitcher arsenal, top pitches, pitcher search, evaluation). FastAPI generates
-request validation and interactive docs (`/docs`) from type hints. CORS is enabled for the
+FastAPI served by uvicorn. Read-only `GET` endpoints over the stored scores (season rankings,
+per-pitcher arsenal, top pitches, pitcher search). FastAPI generates request validation and interactive docs (`/docs`) from type hints. CORS is enabled for the
 frontend's origin.
 
 ### Frontend
-Not built yet. The scope is small: a ranking table, an evaluation table and a pitcher detail
-page (one line per pitch), all reading from the API.
+Not built yet. The scope is small: a ranking table and a pitcher detail page (one line per pitch),
+both reading from the API.
 
 ### Tests and CI
 `pytest`, run on every push by GitHub Actions (`.github/workflows/`).
@@ -79,12 +77,12 @@ page (one line per pitch), all reading from the API.
      tenth is held aside, and single networks with the same error can rank pitchers noticeably
      differently.
    - Comparison: a baseline that predicts each pitch type's average run value in each count. The
-     model must beat it.
-   - Run: `pitchlab.train` scores every season with the other seasons' five networks, stores the
-     pitcher scores, trains the five final networks, and prints each season's error (root mean
-     squared error per pitch) next to the baseline's. Each network is saved under `data/models/`
-     as it finishes and reused afterwards, so training happens once. The files are Python pickles,
-     so only load ones you made yourself.
+     model must beat it on the training pitches.
+   - Run: `pitchlab.train` trains the five networks on every season, scores every pitch with their
+     average, stores the pitcher scores, and prints the model's error (root mean squared error per
+     pitch) next to the baseline's. Each network is saved under `data/models/` as it finishes and
+     reused afterwards, so training happens once. The files are Python pickles, so only load ones
+     you made yourself.
 5. **Outputs:**
    - **Season re-centering:** before any score is computed, each season's average prediction is
      subtracted from every prediction in that season, so the average pitch scores zero, as it
@@ -100,28 +98,15 @@ page (one line per pitch), all reading from the API.
    Per-pitch predictions are summed during scoring and not stored; only the per-pitch-type and
    per-pitcher results go into the database.
 
-### Final model
+### What the scores can show
 
-The five networks that score 2027 are trained on every season from 2017 to 2026, with the same
-inputs and training method, and saved with their seeds. They are frozen: no retraining during
-2027, so no 2027 pitch is ever part of their training.
+The five networks are trained on every season from 2017 to 2026 and saved with their seeds.
 
-### Evaluation
-
-- **Held-out seasons:** every score for 2017-2026 comes from a model trained on the other seasons
-  only, so none of those pitches is scored by a model that saw its label.
-- **Pitch level:** on held-out pitches, the error and correlation of predicted against actual run
-  value, for the network and the pitch-type-and-count baseline.
-  Single pitches are noisy, so the same comparison is also made per pitcher, season and pitch type
-  (weighted by pitches).
-- **Pitcher level:** Spearman rank correlation of pitcher scores with actual run value in the
-  same season.
-- **Stability:** correlation of a starter's score in one season with his score in the next,
-  against the same correlation for his actual results.
-- **Next season:** whether this season's score predicts next season's results better than this
-  season's results do.
-- **2027:** the final model's pitch-level error on 2027 pitches, against the pitch-type-and-count
-  baseline built from 2017-2026.
+- **2017-2026:** the same networks score the pitches they trained on. The scores describe what
+  pitches like these were worth; they are not forecasts, and they have not been tested on pitches
+  the networks never saw.
+- **2027:** the networks are frozen, with no retraining, so every 2027 pitch is new to them and
+  their scores can be compared with what happens.
 
 ### Limitations
 

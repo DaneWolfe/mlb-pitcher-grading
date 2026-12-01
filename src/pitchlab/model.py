@@ -278,19 +278,3 @@ def predict_ensemble(models: list[Model], rows: pd.DataFrame) -> pd.Series:
     """Return the average of the models' predictions for each of rows."""
 
     return sum(predict(model, rows) for model in models) / len(models)
-
-def score_held_out(rows: pd.DataFrame, models_dir: Path) -> pd.DataFrame:
-    """Return rows, grouped by season, with pred and baseline added, both built only from the other seasons."""
-
-    scored = []
-
-    for season in sorted(rows["season"].unique()):
-        train, test = split_by_season(rows, [season])
-        models = fit_ensemble(train, models_dir / f"held_out_{season}")
-
-        by_type = baseline_average(train, test, ["pitch_type"])
-        by_count = baseline_average(train, test, ["pitch_type", "count"]).fillna(by_type)
-
-        scored.append(test.assign(pred = predict_ensemble(models, test), baseline = by_count))
-
-    return pd.concat(scored)

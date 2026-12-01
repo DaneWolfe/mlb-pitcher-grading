@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import closing
 import pitchlab.model as model_module
 import pitchlab.train as train_module
-from pitchlab.model import ENSEMBLE_SIZE, PITCH, Columns, baseline_average, fit_ensemble, predict, predict_ensemble, score_held_out
+from pitchlab.model import ENSEMBLE_SIZE, PITCH, Columns, fit_ensemble, predict, predict_ensemble
 
 def pitch_rows(n = 300, seed = 0):
     rng = np.random.default_rng(seed)
@@ -87,38 +87,6 @@ def test_predictions_are_averaged(tmp_path):
     assert result.index.tolist() == some.index.tolist()
     assert result.tolist() == pytest.approx(expected.tolist())
 
-def test_held_out_excludes_season(tmp_path, monkeypatch):
-    rows = pitch_rows()
-    seen = []
-    real_fit_ensemble = model_module.fit_ensemble
-    def spying_fit_ensemble(train, folder, *args, **kwargs):
-        seen.append((folder.name, sorted(train["season"].unique().tolist())))
-        return real_fit_ensemble(train, folder, size = 1)
-    monkeypatch.setattr(model_module, "fit_ensemble", spying_fit_ensemble)
-
-    scored = score_held_out(rows, tmp_path)
-
-    assert seen == [
-        ("held_out_2023", [2024, 2025]),
-        ("held_out_2024", [2023, 2025]),
-        ("held_out_2025", [2023, 2024]),
-    ]
-    # Every row comes back exactly once, with both predictions
-    assert sorted(scored.index.tolist()) == rows.index.tolist()
-    assert scored[["pred", "baseline"]].notna().all().all()
-
-def test_held_out_baseline(tmp_path, monkeypatch):
-    rows = pitch_rows()
-    real_fit_ensemble = model_module.fit_ensemble
-    monkeypatch.setattr(model_module, "fit_ensemble", lambda train, folder: real_fit_ensemble(train, folder, size = 1))
-
-    scored = score_held_out(rows, tmp_path)
-
-    test = rows[rows["season"] == 2024]
-    train = rows[rows["season"] != 2024]
-    expected = baseline_average(train, test, ["pitch_type", "count"])
-    assert scored.loc[test.index, "baseline"].tolist() == pytest.approx(expected.tolist())
-
 def test_training_run(tmp_path, monkeypatch, capsys):
     db_path = tmp_path / "pitches.db"
     monkeypatch.setattr(train_module, "load_pitches", pitch_rows)
@@ -133,9 +101,9 @@ def test_training_run(tmp_path, monkeypatch, capsys):
 
     train_module.main()
 
-    for folder in ["held_out_2023", "held_out_2024", "held_out_2025", "final"]:
-        assert len(list((tmp_path / "models" / folder).glob("*.pkl"))) == ENSEMBLE_SIZE
-    # The final models learn from every season
+    # Only the final models are trained, and they learn from every season
+    assert [p.name for p in (tmp_path / "models").iterdir()] == ["final"]
+    assert len(list((tmp_path / "models" / "final").glob("*.pkl"))) == ENSEMBLE_SIZE
     assert final_seasons == [[2023, 2024, 2025]]
     with closing(sqlite3.connect(db_path)) as conn:
         stored = conn.execute("SELECT COUNT(*), SUM(pitches) FROM pitcher_scores").fetchone()
@@ -143,4 +111,5 @@ def test_training_run(tmp_path, monkeypatch, capsys):
     assert stored == (6, 300)
     # Re-centered predictions add to zero over each season; raw ones would not
     assert [total for (total,) in season_totals] == pytest.approx([0.0] * 3, abs = 1e-9)
-    assert "2024: model RMSE" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "Model RMSE" in printed and "Baseline RMSE" in printed
