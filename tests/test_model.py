@@ -3,7 +3,15 @@ import pandas as pd
 import pytest
 import torch
 from pitchlab.features import add_arm_side_break, add_location
-from pitchlab.model import PITCH, SEASON_AVG, Columns, Model, PitchNet, _weights, baseline_average, encode, fit, predict, split_by_season, split_validation, weighted_rmse
+from pitchlab.model import PITCH, Columns, Model, PitchNet, _weights, baseline_average, encode, fit, predict, split_by_season, split_validation, weighted_rmse
+
+# Rows that stand for many pitches each, so they are weighted by how many pitches they stand for
+WEIGHTED = Columns(
+    categories = ["pitch_type", "p_throws"],
+    numbers = ["velo_mph", "spin_rpm", "ivb_in", "hb_arm_in"],
+    label = "run_value_per100",
+    weight = "pitches"
+)
 
 # A plain mean of the two FF rows would be 2.5; weighting by pitches pulls it toward the 300-pitch row
 def test_baseline_weighted():
@@ -13,7 +21,7 @@ def test_baseline_weighted():
         "pitches": [300, 100, 50],
     })
     rows = pd.DataFrame({"pitch_type": pd.Categorical(["SL", "FF"])})
-    assert baseline_average(train, rows, ["pitch_type"], SEASON_AVG).tolist() == pytest.approx([2.0, 1.75])
+    assert baseline_average(train, rows, ["pitch_type"], WEIGHTED).tolist() == pytest.approx([2.0, 1.75])
 
 # The same pitch type gets a different average in each count
 def test_baseline_groups():
@@ -195,10 +203,10 @@ def test_fit_builds_category_maps():
     assert sorted(model.category_maps["count"]) == ["0-0", "1-2", "3-2"]
     assert sorted(model.category_maps["pitch_type"]) == ["CH", "FF", "SL"]
 
-def test_fit_season_columns():
+def test_fit_weighted_columns():
     train = season_rows()
-    model = fit(train, columns = SEASON_AVG, seed = 1)
-    assert model.columns == SEASON_AVG
+    model = fit(train, columns = WEIGHTED, seed = 1)
+    assert model.columns == WEIGHTED
     out = predict(model, train)
     assert len(out) == len(train)
     assert out.notna().all()

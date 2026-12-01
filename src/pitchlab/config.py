@@ -57,8 +57,8 @@ PITCH_TYPE_ALIASES = {"CS": "CU"}
 # 2020 is excluded: a 60-game season is too small and unlike the others.
 SEASONS = tuple(y for y in range(2017, 2027) if y != 2020)
 
-# A pitch type needs this many pitches in a season to become a row. Fewer than that and the
-# season average of velocity, spin and run value is mostly noise.
+# A pitch type counts toward a pitcher's number of pitch types once he throws it this many times in a
+# season. Fewer than that is usually a few stray or mislabeled pitches, not a real part of his arsenal.
 MIN_PITCH_TYPE_PITCHES = 30
 
 # Rankings only include starters. 1,850 pitches is about 115 innings, above every non-starter's

@@ -40,13 +40,6 @@ PITCH = Columns(
     weight = None
 )
 
-SEASON_AVG = Columns(
-    categories = ["pitch_type", "p_throws"],
-    numbers = ["velo_mph", "spin_rpm", "ivb_in", "hb_arm_in"],
-    label = "run_value_per100",
-    weight = "pitches"
-)
-
 class PitchNet(nn.Module):
     """A small neural network that turns each category column into a learned vector, joins those with the numbers, and passes them through two hidden layers."""
 
