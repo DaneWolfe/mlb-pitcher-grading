@@ -27,7 +27,8 @@ average run value in each count).
 **Pitchers are ranked by their pitches.** The main score is cumulative: the predicted run value of
 every pitch he threw, summed over the season. It rewards both quality and workload. Shown next to
 it: the rate per 100 pitches, and the gap between actual and predicted run value ("results beat or
-lagged his pitches").
+lagged his pitches"). Before summing, predictions are re-centered so that the average pitch of each
+season scores zero.
 
 **Checks.** For 2017-2026, each season is scored by a model trained without that season. Scores
 are compared with actual results, tested for stability from one season to the next (against the
