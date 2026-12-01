@@ -1,64 +1,83 @@
 # MLB Pitcher Grading
 
-Scores MLB pitchers from raw Statcast data: what each pitch was worth given its type, velocity,
-spin, movement, where it crossed the plate, the count, and the batter's side. A model learns this
-from past seasons, then the pitches are summed into a score for each pitcher. No premade pitch
-grades such as Stuff+ are used.
+Scores MLB pitchers from raw Statcast data. A model estimates what each pitch was worth, using its
+type, velocity, spin, movement, location, count and the batter's side. The pitches are then added up
+into a score for each pitcher. No premade pitch grades such as Stuff+ are used.
 
-Scope: every pitcher's pitches train the model; rankings cover starters (at least 1,850 pitches,
-about 115 innings, in the season).
+Every pitcher's pitches are used to train the model. The rankings cover only starters, meaning
+pitchers with at least 1,850 pitches in a season (about 115 innings).
 
 ## How it works
 
-**Results are measured in run value.** Each pitch is credited with how much it changed the
-expected number of runs, from the pitcher's side. Run value already depends on the count: a ball
-in a 3-2 count costs more than a ball in 0-0.
+**Results are measured in run value.** Run value is how much a pitch changed the number of runs
+expected to score, seen from the pitcher's side. It already depends on the count. For example, a ball
+in a 3-2 count costs more than a ball in a 0-0 count.
 
-**One row per pitch.** Inputs are the pitch type, the pitcher's and batter's hands, the count, the
-pitch's velocity, spin rate, vertical and horizontal break, and where it crossed the plate
-(horizontal position and height within that batter's strike zone). Pitch types are never grouped
-into families, so a splitter and a changeup are different inputs. The label is that pitch's run
-value. A single pitch is noisy, but over millions of pitches the model learns what a given pitch,
-in a given spot and count, is worth on average.
+**One row per pitch.** For each pitch, the model is given:
 
-**The model.** A small PyTorch neural network. Five of them are trained, differing only in their
-random seed, and their predictions are averaged, because single models with the same error can
-rank pitchers noticeably differently. The average has to beat a simple baseline (each pitch type's
-average run value in each count) on the pitches they train on.
+- the pitch type
+- which hand the pitcher throws with and which side the batter hits from
+- the count
+- velocity, spin rate, and vertical and horizontal break
+- where the pitch crossed the plate, both side to side and as a height within that batter's strike
+  zone
 
-**Pitchers are ranked by their pitches.** The main score is cumulative: the predicted run value of
-every pitch he threw, summed over the season. It rewards both quality and workload. Shown next to
-it: the rate per 100 pitches, and the gap between actual and predicted run value ("results beat or
-lagged his pitches"). Before summing, predictions are re-centered so that the average pitch of each
-season scores zero.
+Pitch types are never grouped into families, so a splitter and a changeup stay separate. The model
+learns to predict the run value of each pitch. One pitch on its own is mostly luck, but across
+millions of pitches the model learns what a pitch like that is worth on average.
 
-**What the scores mean.** They describe pitches already thrown: what pitches like these were worth
-on average. They are not forecasts. The models are trained on every season from 2017 to 2026 and
-score those same seasons, so these scores have not been tested on pitches the models never saw.
+**The model.** The model is a small neural network built with PyTorch. Ten copies are trained, and
+their predictions are averaged.
 
-**The 2027 season.** The same five models are then frozen. They score 2027 pitches as games are
-played, without retraining, so every 2027 pitch is new to them.
+- **Why average several:** each copy starts from different random values. Copies that are equally
+  accurate can still rank pitchers quite differently, and averaging them gives steadier rankings.
+- **Why ten:** comparing separate groups of networks, a starter's rank typically differs by about 6
+  places between single networks, and by about 3 places between averages of five. Each added network
+  helps less than the one before, so ten is a practical stopping point between steadier rankings and
+  training time.
 
-The system around the model (download, SQLite storage, a read-only FastAPI service, and a
-frontend) is described in [docs/architecture.md](docs/architecture.md).
+The average has to predict better than a simple baseline, which is the average run value of each
+pitch type in each count.
+
+**Pitchers are ranked by their pitches.** Three numbers are shown:
+
+- **Total score (the main ranking):** the predicted run value of every pitch the pitcher threw in a
+  season, added together. It rewards both quality and workload.
+- **Rate score:** the total score per 100 pitches.
+- **Gap:** actual run value minus the total score. It shows whether the results were better or worse
+  than the pitches.
+
+Before anything is added up, the predictions are adjusted so that the average pitch in each season
+scores zero.
+
+**What the scores mean.** The scores describe pitches that have already been thrown, based on what
+similar pitches were worth on average. They are not forecasts. The models learn from every season
+from 2017 to 2026 and then score those same seasons. This means the scores have not been tested on
+pitches the models had never seen.
+
+**The 2027 season.** After training, the models are frozen. They score 2027 pitches as games are
+played and are not trained again, so every 2027 pitch is new to them.
+
+The rest of the system (download, storage, API and website) is described in
+[docs/architecture.md](docs/architecture.md).
 
 ## Limitations
 
-- The batter's identity, sequencing (what came before the pitch), base-out state and defense are
-  not inputs. They still affect each pitch's actual run value, so they appear in the gap between
-  actual and predicted value, not in the score.
-- Location cannot tell a deliberate ball from a miss. The score credits or charges the location
-  either way.
-- Arsenal depth (how many pitches a pitcher can use) is not measured directly; an extra pitch adds
-  to the cumulative score only if it is good on its own.
-- The cumulative score rewards workload, so a pitcher who missed time ranks lower even with elite
-  stuff; the rate score shows that case.
-- Pitch types are Savant's classifications, which have changed over the years (see
-  [docs/data.md](docs/data.md)).
+- The model does not know who the batter is, what was thrown before, how many runners are on base or
+  how many outs there are, or how good the defense is. These still affect actual results, so they
+  show up in the gap and not in the score.
+- Location cannot tell a ball thrown on purpose from a miss. The score judges the location either
+  way.
+- The number of different pitches a pitcher can throw is not measured directly. An extra pitch only
+  raises the total score if that pitch is good on its own.
+- The total score rewards workload. A great pitcher who missed time ranks lower, and the rate score
+  shows that case.
+- Pitch types are labeled by Baseball Savant, and the labels have changed over the years. See
+  [docs/data.md](docs/data.md).
 
 ## Status
 
-Phase 1 is finished: all nine seasons (2017-2019, 2021-2026) are downloaded, cleaned and stored.
+Phase 1 is finished: all nine seasons (2017-2019 and 2021-2026) are downloaded, cleaned and stored.
 Phase 2 is in progress.
 
 | Phase | Scope                                          | State       |
@@ -70,8 +89,8 @@ Phase 2 is in progress.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md): components, pitch model
-- [Data](docs/data.md): data source, columns, units, pitch types, season coverage, known quirks
+- [Architecture](docs/architecture.md): the parts of the system and the pitch model
+- [Data](docs/data.md): data source, columns, units, pitch types, season coverage and known problems
 
 ## Setup
 
@@ -81,14 +100,14 @@ Requires Python 3.13.
 git clone https://github.com/DaneWolfe/mlb-pitcher-grading.git
 cd mlb-pitcher-grading
 python -m venv .venv
-.venv\Scripts\Activate.ps1        # Windows PowerShell; on macOS/Linux: source .venv/bin/activate
+.venv\Scripts\Activate.ps1        # Windows PowerShell. On macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ```
 
-`pip install -e ".[dev]"` installs the project's package, `pitchlab` (the code in `src/pitchlab/`),
-plus pytest for the tests. `requirements.txt` lists the exact package versions of a known working
-setup, if you need to match them.
+`pip install -e ".[dev]"` installs the project's own package, `pitchlab` (the code in
+`src/pitchlab/`), plus pytest for the tests. `requirements.txt` lists the exact package versions of a
+setup that is known to work.
 
 ## Usage
 
@@ -98,27 +117,41 @@ python -m pitchlab.pipeline build --year 2025  # one season
 python -m pitchlab.train                       # train the models and score the pitchers
 ```
 
-`train` trains five models on every season, scores every pitch with their average, stores the
-pitcher scores in `data/pitches.db`, and prints the model's error next to the type-and-count
-baseline's, both measured on the training pitches. Each model is saved under `data/models/` as soon
-as it is trained and reused on later runs, so a stopped run can be started again. Delete that folder
-to retrain after changing the data or the model. The files are Python pickles, so only load ones you
-made yourself.
+### Build the data
 
-For each season, `build` downloads every day from March 15 to October 10 from Baseball Savant
-into `data/raw/` (one file per day), cleans the pitches (see [docs/data.md](docs/data.md)) and
-stores them in `data/pitches.db`, a SQLite database. Days already downloaded are skipped and
-pitches already stored are not added twice, so a stopped run can simply be started again.
+For each season, `build` downloads every day from March 15 to October 10 from Baseball Savant into
+`data/raw/`, one file per day. It then cleans the pitches (see [docs/data.md](docs/data.md)) and
+stores them in `data/pitches.db`, a SQLite database.
 
-The first full build sends about 1,900 requests and pauses 1.1 seconds after each one, so the
-pauses alone take about 35 minutes. The size of `data/raw/` and `pitches.db` with all nine
-seasons has not been measured yet.
+If a run stops, start it again. Days already downloaded are skipped, and pitches already stored are
+not added twice.
+
+The first full build sends about 1,900 requests and pauses 1.1 seconds after each one, so the pauses
+alone take about 35 minutes. With all nine seasons, `data/raw/` is about 0.3 GB and `pitches.db` is
+about 0.9 GB.
+
+### Train and score
+
+`train` does four things:
+
+1. Trains ten models on every season.
+2. Scores every pitch with their average.
+3. Saves the pitcher scores in `data/pitches.db`.
+4. Prints the average's error next to the baseline's error. Both are measured on pitches the models
+   trained on.
+
+Each model is saved in `data/models/` as soon as it finishes, and later runs reuse it. If a run
+stops, start it again. After changing the data or the model, delete `data/models/` to train from
+scratch.
+
+The saved models are Python pickle files. Loading a pickle can run hidden code, so only load files
+you made yourself.
 
 ## License
 
-The code is released under the [MIT License](LICENSE). The data is not covered by it; see below.
+The code is released under the [MIT License](LICENSE). The license does not cover the data.
 
 ## Data and attribution
 
-Data comes from [Baseball Savant](https://baseballsavant.mlb.com/). This project is not
-affiliated with or endorsed by MLB or Baseball Savant.
+Data comes from [Baseball Savant](https://baseballsavant.mlb.com/). This project is not affiliated
+with or endorsed by MLB or Baseball Savant.

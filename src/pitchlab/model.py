@@ -20,8 +20,9 @@ PATIENCE = 10
 # tiny gains keep resetting the patience counter and training crawls on long after it has flattened out
 MIN_DELTA = 1e-5
 LEARNING_RATE = 1e-3
-# Models that differ only in seed rank pitchers noticeably differently; averaging several steadies the ranking
-ENSEMBLE_SIZE = 5
+# Models that differ only in seed rank pitchers noticeably differently, and averaging several steadies the
+# ranking. The gain shrinks with each model added, so 10 is a cutoff between steadiness and training time
+ENSEMBLE_SIZE = 10
 
 @dataclass(frozen = True)
 class Columns:

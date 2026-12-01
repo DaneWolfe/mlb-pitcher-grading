@@ -98,8 +98,17 @@ def test_training_run(tmp_path, monkeypatch, capsys):
         final_seasons.append(sorted(train["season"].unique().tolist()))
         return real_fit_ensemble(train, folder)
     monkeypatch.setattr(train_module, "fit_ensemble", spying_fit_ensemble)
+    averaged = []
+    real_predict_ensemble = train_module.predict_ensemble
+    def spying_predict_ensemble(models, rows):
+        averaged.append(len(models))
+        return real_predict_ensemble(models, rows)
+    monkeypatch.setattr(train_module, "predict_ensemble", spying_predict_ensemble)
 
     train_module.main()
+
+    # Every trained model goes into the average
+    assert averaged == [ENSEMBLE_SIZE]
 
     # Only the final models are trained, and they learn from every season
     assert [p.name for p in (tmp_path / "models").iterdir()] == ["final"]
