@@ -257,7 +257,7 @@ def fit_ensemble(train: pd.DataFrame, folder: Path, columns: Columns = PITCH, si
 
         if path.exists():
             with open(path, "rb") as f:
-                model = pickle.load(f)
+                model = pickle.load(f) # nosec B301
             if model.columns != columns:
                 raise ValueError(f"{path} was trained with other columns. Delete it to retrain")
         else:
